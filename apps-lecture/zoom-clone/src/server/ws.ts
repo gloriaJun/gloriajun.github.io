@@ -1,6 +1,6 @@
 import { Server } from 'http';
 
-import WebSocket from 'ws';
+import WebSocket, { WebSocketServer } from 'ws';
 
 import { WebSocketMessageData } from '~/common/@types';
 
@@ -8,17 +8,18 @@ export function createWebSocket(server: Server) {
   /**
    * create a WebSocket server
    */
-  const ws = new WebSocket.Server({ server });
+  const ws = new WebSocketServer({ server });
 
   ws.on('connection', (socket) => {
+    let nickname: string | undefined;
+
     const sendMessageToClient = (message: WebSocketMessageData) => {
       ws.clients.forEach((client) => {
         if (client !== socket && client.readyState === WebSocket.OPEN) {
           client.send(
             JSON.stringify({
               ...message,
-              // @ts-ignore
-              nickname: socket.nickname,
+              nickname,
             }),
           );
         }
@@ -32,14 +33,16 @@ export function createWebSocket(server: Server) {
     });
 
     socket.on('message', (message) => {
+      const bytes = Array.isArray(message)
+        ? Buffer.concat(message)
+        : Buffer.from(new Uint8Array(message));
       const { type, payload } = JSON.parse(
-        message.toString('utf-8'),
+        bytes.toString('utf8'),
       ) as WebSocketMessageData;
 
       switch (type) {
         case 'nickname':
-          // @ts-ignore
-          socket[type] = payload;
+          nickname = payload;
           break;
         default:
           sendMessageToClient({

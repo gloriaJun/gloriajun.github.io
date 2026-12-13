@@ -5,3 +5,7 @@ packages:
   - "packages/*"
   # lecture notes & app applications
   - "apps-lecture/*"
+
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true

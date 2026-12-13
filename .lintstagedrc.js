@@ -1,8 +1,7 @@
 module.exports = {
-  '*.{js,jsx,ts,tsx,json,md,mdx}': ['prettier --write', 'git add'],
-  '*.{js,jsx,ts,tsx}': [
-    () => 'pnpm run lint -- --fix',
-    // "yarn run cspell",
-    'git add',
+  '*.{js,cjs,mjs,jsx,ts,tsx}': [
+    'eslint --fix --max-warnings 0 --no-warn-ignored',
+    'prettier --write',
   ],
+  '*.{json,md,mdx}': 'prettier --write',
 };
