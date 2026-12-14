@@ -1,0 +1,30 @@
+name: PR CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  devlog-ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        id: setup
+        uses: ./.github/workflows/setup
+
+      - name: Lint devlog
+        if: ${{ hashFiles('eslint.config.*') != '' }}
+        run: pnpm --filter devlog lint
+
+      - name: Build devlog
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          pnpm run build --filter devlog
+          test -f apps/devlog/out/index.html
