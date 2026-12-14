@@ -8,6 +8,7 @@ import html from 'remark-html';
 import type { FrontMatter, PostContentData, PostListItem } from './post-types';
 
 const postsDirectory = path.join(process.cwd(), '../../content/posts');
+
 const markdownExtension = '.md';
 
 type MarkdownNode = {
@@ -72,6 +73,7 @@ export const getAllPostData = (() => {
 export const getPostData = (async (ids) => {
   const id = ids.join('/');
   const matterResult = getMarkdownContent(`${id}${markdownExtension}`);
+
   const publicDirectory = path.posix.join(
     '/post-images',
     ...ids.slice(0, -1).map(encodeURIComponent),
