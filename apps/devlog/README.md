@@ -1,16 +1,13 @@
-# My development diary that I want to memory
+# DevLog
 
-> I did...and I learned...I tried and failed...
+The blog uses the Next.js Pages Router and React. It reads Markdown files from `content/posts` and exports static pages for GitHub Pages.
 
-## DevLog Specs
+Follow the [root setup instructions](../../README.md#local-setup), then run these commands from the repository root:
 
-- Turborepo v18.x.x
-- pnpm v8.x.x
-- Next.js v14.x.x
-- React v18.x.x
-
-## Run Server
-
-```bash
-pnpm run dev --filter devlog
+```sh
+pnpm --filter devlog dev
+pnpm --filter devlog typecheck
+pnpm --filter devlog build
 ```
+
+Open [localhost:3001](http://localhost:3001) during development. The production build writes to `apps/devlog/out` and uses the `/gloria-devlog` base path.

@@ -15,7 +15,7 @@ export function createSocket(server: http.Server) {
       SocketMessages.join,
       (message: SocketIoMessageData, callback: () => void) => {
         console.log(socket.rooms, message);
-        socket.join(message.payload);
+        void socket.join(message.payload);
         console.log(socket.rooms);
 
         console.log('join-room', message);

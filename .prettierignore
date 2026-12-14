@@ -1,0 +1,9 @@
+/.*/
+!/.github/
+!/.husky/
+.husky/_/
+**/.next/
+**/.turbo/
+**/out/
+**/dist/
+**/next-env.d.ts

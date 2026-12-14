@@ -1,13 +1,32 @@
 {
-  "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["**/.env.*local"],
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": ["**/.env.*local", "packages/typescript-config/*.json"],
   "tasks": {
     "build": {
+      "dependsOn": ["^build"]
+    },
+    "devlog#build": {
+      "env": ["NODE_ENV"],
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/content/posts/**/*.md"],
+      "outputs": [".next/**", "!.next/cache/**", "out/**"]
+    },
+    "zoom-clone#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": ["^lint"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/eslint.config.*",
+        "$TURBO_ROOT$/packages/eslint-config/*.{mjs,json}"
+      ]
+    },
+    "zoom-clone#dev": {
+      "passThroughEnv": ["PORT"],
+      "cache": false,
+      "persistent": true
     },
     "dev": {
       "cache": false,
