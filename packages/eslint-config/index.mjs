@@ -47,9 +47,11 @@ const importRules = {
 // Editors show rule violations as warnings. CI and commit hooks use --max-warnings 0.
 function warnOnViolations(config) {
   if (!config.rules) return config;
+
   const rules = Object.fromEntries(
     Object.entries(config.rules).map(([rule, value]) => {
       const [severity, ...options] = Array.isArray(value) ? value : [value];
+
       return [
         rule,
         [
@@ -59,11 +61,13 @@ function warnOnViolations(config) {
       ];
     }),
   );
+
   return { ...config, rules };
 }
 
 export function workspaceConfig(root) {
   const apps = ['apps/devlog', 'apps-lecture/zoom-clone'];
+
   return [
     {
       ignores: [

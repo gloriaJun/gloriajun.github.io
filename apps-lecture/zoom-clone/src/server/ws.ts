@@ -36,6 +36,7 @@ export function createWebSocket(server: Server) {
       const bytes = Array.isArray(message)
         ? Buffer.concat(message)
         : Buffer.from(new Uint8Array(message));
+
       const { type, payload } = JSON.parse(
         bytes.toString('utf8'),
       ) as WebSocketMessageData;

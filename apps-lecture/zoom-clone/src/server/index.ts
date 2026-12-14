@@ -12,7 +12,9 @@ const PORT = process.env.PORT || 3000;
 const app = express();
 
 app.set('view engine', 'pug');
+
 app.set('views', resolve('views'));
+
 app.use('/public', express.static(resolve('public')));
 
 app.get('/', (req, res) => {
@@ -24,6 +26,7 @@ app.get('/*path', (req, res) => {
 });
 
 const server = http.createServer(app);
+
 createSocket(server);
 
 app.listen(PORT, () => {

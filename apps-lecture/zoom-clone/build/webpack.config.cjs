@@ -6,7 +6,9 @@ const webpack = require('webpack');
 const nodeExternals = require('webpack-node-externals');
 
 const root = path.resolve(__dirname, '..');
+
 const output = { path: path.join(root, 'dist'), filename: '[name].bundle.js' };
+
 const common = {
   mode: 'development',
   context: root,
