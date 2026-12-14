@@ -159,7 +159,7 @@ export default function Home({
 ```
 
 서버를 실행해서 보면 다음과 같이 파일 목록을 읽어와서 출력이 되는 것을 확인할 수 있다.
-![[02-28_devlog_post_list.png]]
+![Markdown 글 목록 미리보기](./images/02-28_devlog_post_list.png)
 
 ## 참고했던 글들...
 

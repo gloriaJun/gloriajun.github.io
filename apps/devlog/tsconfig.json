@@ -7,9 +7,7 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
-      // "@/libs/*": ["libs/*"],
-      // "@/pages/*": ["pages/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
@@ -17,8 +15,7 @@
     "next.config.js",
     "**/*.ts",
     "**/*.tsx",
-    ".next/types/**/*.ts",
-    "./src/types"
+    ".next/types/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

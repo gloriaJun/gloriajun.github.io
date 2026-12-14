@@ -1,20 +1,29 @@
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import matter from 'gray-matter';
 import { remark } from 'remark';
 import html from 'remark-html';
 
-import {
-  FrontMatter,
-  PostContentData,
-  PostListItem,
-  PostParams,
-} from '@/types/post';
+import type { FrontMatter, PostContentData, PostListItem } from './post-types';
 
 const postsDirectory = path.join(process.cwd(), '../../content/posts');
-// const postsDirectory = path.join(process.cwd(), './_contents/posts');
+
 const markdownExtension = '.md';
+
+type MarkdownNode = {
+  type: string;
+  url?: string;
+  children?: MarkdownNode[];
+};
+
+function resolvePostImages(node: MarkdownNode, publicDirectory: string) {
+  if (node.type === 'image' && node.url?.startsWith('./images/')) {
+    node.url = `${publicDirectory}${node.url.slice(1)}`;
+  }
+
+  node.children?.forEach((child) => resolvePostImages(child, publicDirectory));
+}
 
 const getMarkdownContent = ((file) => {
   // Read markdown file as string
@@ -62,11 +71,19 @@ export const getAllPostData = (() => {
 }) satisfies () => Array<PostListItem>;
 
 export const getPostData = (async (ids) => {
-  const id = Array.isArray(ids) ? ids.join('/') : ids;
+  const id = ids.join('/');
   const matterResult = getMarkdownContent(`${id}${markdownExtension}`);
+
+  const publicDirectory = path.posix.join(
+    '/post-images',
+    ...ids.slice(0, -1).map(encodeURIComponent),
+  );
 
   // Use remark to convert markdown into HTML string
   const processedContent = await remark()
+    .use(() => (tree) => {
+      resolvePostImages(tree, publicDirectory);
+    })
     .use(html)
     .process(matterResult.content);
 
@@ -75,4 +92,4 @@ export const getPostData = (async (ids) => {
     id,
     content: processedContent.toString(),
   };
-}) satisfies (ids: ValueOfType<PostParams, 'id'>) => Promise<PostContentData>;
+}) satisfies (ids: string[]) => Promise<PostContentData>;

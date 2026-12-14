@@ -1,9 +1,3 @@
-import { ParsedUrlQuery } from 'querystring';
-
-export interface PostParams extends ParsedUrlQuery {
-  id: string | Array<string>;
-}
-
 export interface FrontMatter {
   title: string;
   tags?: Array<string>;
