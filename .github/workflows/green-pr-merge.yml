@@ -65,16 +65,16 @@ jobs:
             core.setOutput('sha', current.head.sha);
 
       - name: Report missing merge App
-        if: steps.eligible.outputs.sha != '' && vars.GREEN_MERGE_APP_ID == ''
-        run: echo "::warning::GREEN_MERGE_APP_ID is not configured. Leaving the PR open."
+        if: steps.eligible.outputs.sha != '' && vars.TORI_GITHUB_APP_ID == ''
+        run: echo "::warning::TORI_GITHUB_APP_ID is not configured. Leaving the PR open."
 
       - name: Create repository-scoped merge token
         id: app
-        if: steps.eligible.outputs.sha != '' && vars.GREEN_MERGE_APP_ID != ''
+        if: steps.eligible.outputs.sha != '' && vars.TORI_GITHUB_APP_ID != ''
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
-          app-id: ${{ vars.GREEN_MERGE_APP_ID }}
-          private-key: ${{ secrets.GREEN_MERGE_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.TORI_GITHUB_APP_ID }}
+          private-key: ${{ secrets.TORI_GITHUB_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: read
 
