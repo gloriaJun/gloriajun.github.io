@@ -1,0 +1,8 @@
+reviews:
+  auto_review:
+    enabled: false
+    labels:
+      - ai-review-ready
+    auto_incremental_review: false
+    base_branches:
+      - '.*'

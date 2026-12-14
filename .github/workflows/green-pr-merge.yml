@@ -1,0 +1,104 @@
+name: Merge green PR
+
+on:
+  workflow_run:
+    workflows: [PR CI]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/pr.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      # This event's SHA is on the default branch, not the PR that ran CI.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify that the tested PR is still green
+        id: eligible
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { classifyRisk, listPullFiles } = require('./.github/scripts/pr-risk.cjs');
+            const run = context.payload.workflow_run;
+            const repo = context.repo;
+            const { data: candidates } = await github.rest.pulls.list({
+              ...repo,
+              state: 'open',
+              base: 'main',
+              head: `${repo.owner}:${run.head_branch}`,
+            });
+            const matches = candidates.filter(pr =>
+              !pr.draft && pr.head.sha === run.head_sha &&
+              pr.head.repo?.full_name === run.head_repository.full_name
+            );
+            if (matches.length !== 1) return;
+
+            const pull = { ...repo, pull_number: matches[0].number };
+            const { data: pr } = await github.rest.pulls.get(pull);
+            const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRunAttempt({
+              ...repo,
+              run_id: run.id,
+              attempt_number: run.run_attempt,
+            });
+            if (!jobs.some(job => job.name === 'devlog-ci' && job.conclusion === 'success')) return;
+
+            const files = await listPullFiles(github, pull, pr);
+            const { data: current } = await github.rest.pulls.get(pull);
+            if (classifyRisk(files) !== 'green' || current.state !== 'open' || current.draft ||
+                current.head.sha !== run.head_sha || pr.head.sha !== run.head_sha ||
+                current.base.ref !== 'main' || current.base.sha !== pr.base.sha) return;
+
+            core.setOutput('number', String(current.number));
+            core.setOutput('sha', current.head.sha);
+
+      - name: Report missing merge App
+        if: steps.eligible.outputs.sha != '' && vars.GREEN_MERGE_APP_ID == ''
+        run: echo "::warning::GREEN_MERGE_APP_ID is not configured. Leaving the PR open."
+
+      - name: Create repository-scoped merge token
+        id: app
+        if: steps.eligible.outputs.sha != '' && vars.GREEN_MERGE_APP_ID != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.GREEN_MERGE_APP_ID }}
+          private-key: ${{ secrets.GREEN_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+
+      - name: Squash merge the verified head
+        if: steps.app.outcome == 'success'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          PR_NUMBER: ${{ steps.eligible.outputs.number }}
+          PR_HEAD_SHA: ${{ steps.eligible.outputs.sha }}
+        with:
+          github-token: ${{ steps.app.outputs.token }}
+          script: |
+            const pull = { ...context.repo, pull_number: Number(process.env.PR_NUMBER) };
+            const { data: pr } = await github.rest.pulls.get(pull);
+            if (pr.state !== 'open' || pr.draft || pr.base.ref !== 'main' ||
+                pr.head.sha !== process.env.PR_HEAD_SHA ||
+                pr.head.repo?.full_name !== pr.base.repo.full_name) {
+              core.info('PR changed before the merge. Leaving it open.');
+              return;
+            }
+
+            const { data: result } = await github.rest.pulls.merge({
+              ...pull,
+              sha: process.env.PR_HEAD_SHA,
+              merge_method: 'squash',
+            });
+            if (!result.merged) throw new Error(result.message);
