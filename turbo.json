@@ -8,7 +8,7 @@
     "devlog#build": {
       "env": ["NODE_ENV"],
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/content/posts/**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/content/posts/**"],
       "outputs": [".next/**", "!.next/cache/**", "out/**"]
     },
     "zoom-clone#build": {
