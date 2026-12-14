@@ -1,0 +1,153 @@
+name: Request AI review
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  request-review:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch
+    steps:
+      # For pull_request_target, github.sha is the trusted base SHA.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { classifyRisk, isSensitive, listPullFiles } = require('./.github/scripts/pr-risk.cjs');
+            const prNumber = String(context.payload.pull_request?.number ?? context.payload.inputs?.pr ?? '');
+            if (!/^[1-9]\d*$/.test(prNumber) || !Number.isSafeInteger(Number(prNumber))) {
+              throw new Error('Expected a positive pull request number.');
+            }
+
+            const repo = context.repo;
+            const pull = { ...repo, pull_number: Number(prNumber) };
+            const issue = { ...repo, issue_number: Number(prNumber) };
+            const label = 'ai-review-ready';
+            const marker = /^<!-- ai-review-head: ([0-9a-f]{40}) -->/;
+            const riskColors = { green: '0e8a16', yellow: 'fbca04', orange: 'd93f0b' };
+
+            async function ensureLabel(name, color) {
+              try {
+                await github.rest.issues.getLabel({ ...repo, name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                try {
+                  await github.rest.issues.createLabel({ ...repo, name, color });
+                } catch (creationError) {
+                  if (creationError.status !== 422) throw creationError;
+                  await github.rest.issues.getLabel({ ...repo, name });
+                }
+              }
+            }
+
+            async function getCurrentPr(pr) {
+              const { data: current } = await github.rest.pulls.get(pull);
+              if (current.state !== 'open' || current.draft ||
+                  current.head.sha !== pr.head.sha || current.base.sha !== pr.base.sha ||
+                  current.base.ref !== pr.base.ref) {
+                core.info('PR changed during classification. Skipping this run.');
+                return;
+              }
+              return current;
+            }
+
+            const { data: pr } = await github.rest.pulls.get(pull);
+            if (pr.state !== 'open' || pr.draft ||
+                pr.head.repo?.full_name !== pr.base.repo.full_name ||
+                (context.payload.pull_request &&
+                 context.payload.pull_request.head.sha !== pr.head.sha)) {
+              core.info('Skipping closed, draft, fork, or superseded pull request.');
+              return;
+            }
+
+            const files = await listPullFiles(github, pull, pr);
+            const level = classifyRisk(files);
+            const current = await getCurrentPr(pr);
+            if (!current) return;
+
+            const riskLabel = `risk: ${level}`;
+            const currentLabels = current.labels.map(item => item.name);
+            if (!currentLabels.includes(riskLabel)) {
+              await ensureLabel(riskLabel, riskColors[level]);
+              await github.rest.issues.addLabels({ ...issue, labels: [riskLabel] });
+            }
+            for (const name of Object.keys(riskColors).map(color => `risk: ${color}`)) {
+              if (name !== riskLabel && currentLabels.includes(name)) {
+                await github.rest.issues.removeLabel({ ...issue, name });
+              }
+            }
+
+            if (level === 'green') {
+              if (currentLabels.includes(label)) await github.rest.issues.removeLabel({ ...issue, name: label });
+              return;
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 });
+            const receipt = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && marker.test(comment.body ?? ''));
+            const lastHead = receipt?.body.match(marker)[1];
+            const hasLabel = current.labels.some(item => item.name === label);
+
+            if (lastHead === pr.head.sha && hasLabel) return;
+            if (lastHead && lastHead !== pr.head.sha) {
+              if (level !== 'orange') return;
+
+              try {
+                const { data: compare } = await github.rest.repos.compareCommitsWithBasehead({
+                  ...repo,
+                  basehead: `${lastHead}...${pr.head.sha}`,
+                });
+                // A divergent history or truncated file list cannot rule out a sensitive change.
+                if (compare.status === 'ahead' && compare.files && compare.files.length < 300 &&
+                    !compare.files.some(isSensitive)) {
+                  core.info('No sensitive changes since the last request.');
+                  return;
+                }
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                core.info('Previous head unavailable. Requesting review of the changed PR.');
+              }
+            }
+
+            await ensureLabel(label, '7057ff');
+            const latest = await getCurrentPr(pr);
+            if (!latest) return;
+
+            const currentlyLabeled = latest.labels.some(item => item.name === label);
+            const refreshLabel = currentlyLabeled && Boolean(lastHead) && lastHead !== pr.head.sha;
+            if (refreshLabel) {
+              await github.rest.issues.removeLabel({ ...issue, name: label });
+            }
+
+            // Record the intended head first so a rerun can finish adding the label.
+            if (lastHead !== pr.head.sha) {
+              const body = `<!-- ai-review-head: ${pr.head.sha} -->\nAI 리뷰 요청 대상인 커밋은 \`${pr.head.sha.slice(0, 7)}\`입니다. 리뷰 수준은 \`${level}\`입니다.`;
+              if (receipt) {
+                await github.rest.issues.updateComment({ ...repo, comment_id: receipt.id, body });
+              } else {
+                await github.rest.issues.createComment({ ...issue, body });
+              }
+            }
+
+            if (refreshLabel || !currentlyLabeled) {
+              await github.rest.issues.addLabels({ ...issue, labels: [label] });
+            }
